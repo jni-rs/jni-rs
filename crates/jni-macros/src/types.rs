@@ -1318,11 +1318,14 @@ impl Parse for AbiCheck {
 pub fn generate_type_mapping_checks(type_mappings: &TypeMappings, jni: &syn::Path) -> TokenStream {
     let mut type_checks = Vec::new();
 
-    // Generate runtime checks for all type mappings
-    for (rust_type, java_class) in type_mappings
+    // Generate runtime checks for all type mappings in deterministic order.
+    let mut rust_to_java: Vec<_> = type_mappings
         .rust_to_java_iter()
         .filter(|(rust_type, _)| !rust_type.is_builtin())
-    {
+        .collect();
+    rust_to_java.sort_by_key(|(rust_type, _)| rust_type.path());
+
+    for (rust_type, java_class) in rust_to_java {
         let rust_path: syn::Path = syn::parse_str(rust_type.path())
             .unwrap_or_else(|_| panic!("Invalid Rust type path: {}", &rust_type.path()));
 
@@ -1349,11 +1352,16 @@ pub fn generate_type_mapping_checks(type_mappings: &TypeMappings, jni: &syn::Pat
     }
 
     // Generate compile-time size and alignment checks for primitive type mappings
-    for rust_type in type_mappings
+    // in deterministic order.
+    let mut primitive_rust_types: Vec<_> = type_mappings
         .rust_types()
         .filter(|rt| rt.primitive().is_some())
         .filter(|rt| !rt.is_builtin())
-    {
+        .collect();
+    primitive_rust_types
+        .sort_by_key(|rt| (rt.path(), rt.primitive().map(|p| p.to_jni_descriptor())));
+
+    for rust_type in primitive_rust_types {
         let rust_path: syn::Path = syn::parse_str(rust_type.path())
             .unwrap_or_else(|_| panic!("Invalid Rust type path: {}", &rust_type.path()));
 
@@ -1386,6 +1394,84 @@ pub fn generate_type_mapping_checks(type_mappings: &TypeMappings, jni: &syn::Pat
     } else {
         quote! {
             #(#type_checks)*
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generate_type_mapping_checks_is_deterministic() {
+        let jni: syn::Path = syn::parse_str("::jni").unwrap();
+
+        let build_checks = |reverse: bool| -> String {
+            let mut mappings = TypeMappings::new(&jni);
+            let ref_entries = [
+                (
+                    "TypeA",
+                    "crate::TypeA",
+                    JavaClassName {
+                        package: vec!["com".into(), "example".into()],
+                        class: "TypeA".into(),
+                    },
+                ),
+                (
+                    "TypeB",
+                    "crate::TypeB",
+                    JavaClassName {
+                        package: vec!["com".into(), "example".into()],
+                        class: "TypeB".into(),
+                    },
+                ),
+                (
+                    "TypeC",
+                    "crate::TypeC",
+                    JavaClassName {
+                        package: vec!["com".into(), "example".into()],
+                        class: "TypeC".into(),
+                    },
+                ),
+            ];
+            let prim_entries = [
+                ("MyInt", PrimitiveType::Int, "crate::MyInt"),
+                ("MyLong", PrimitiveType::Long, "crate::MyLong"),
+                ("MyByte", PrimitiveType::Byte, "crate::MyByte"),
+            ];
+
+            if reverse {
+                for (alias, path, java_class) in ref_entries.iter().rev() {
+                    mappings
+                        .insert_ref_type(alias, path, java_class.clone(), false)
+                        .unwrap();
+                }
+                for (alias, prim, path) in prim_entries.iter().rev() {
+                    mappings
+                        .insert_prim_type(alias, prim.clone(), path, false)
+                        .unwrap();
+                }
+            } else {
+                for (alias, path, java_class) in &ref_entries {
+                    mappings
+                        .insert_ref_type(alias, path, java_class.clone(), false)
+                        .unwrap();
+                }
+                for (alias, prim, path) in &prim_entries {
+                    mappings
+                        .insert_prim_type(alias, prim.clone(), path, false)
+                        .unwrap();
+                }
+            }
+
+            generate_type_mapping_checks(&mappings, &jni).to_string()
+        };
+
+        let expected = build_checks(false);
+        assert!(expected.contains("TypeA"));
+        assert!(expected.contains("MyInt"));
+        for i in 0..20 {
+            assert_eq!(expected, build_checks(i % 2 == 1));
         }
     }
 }
