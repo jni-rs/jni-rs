@@ -9,6 +9,25 @@ use std::ops::Deref;
 #[cfg(doc)]
 use crate::objects::JSet;
 
+// Android added Map's Java 8 default methods in API 24. Query the device
+// without JNI to avoid re-entering a binding during its initialization.
+fn has_map_defaults() -> bool {
+    #[cfg(target_os = "android")]
+    {
+        static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *AVAILABLE.get_or_init(|| {
+            android_system_properties::AndroidSystemProperties::new()
+                .get("ro.build.version.sdk")
+                .and_then(|value| value.parse::<u32>().ok())
+                .is_some_and(|level| level >= 24)
+        })
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        true
+    }
+}
+
 crate::bind_java_type! {
     pub JMap => "java.util.Map",
     methods = {
@@ -22,10 +41,14 @@ crate::bind_java_type! {
         priv fn _get(key: JObject) -> JObject,
         /// Get the value for a key, or return the default value if the key is not present
         ///
+        /// Requires Android API 24 or later. Earlier Android versions return
+        /// [Error::UnsupportedVersion].
+        ///
         /// # Throws
         ///
         /// - `ClassCastException` - if the key is of an inappropriate type for this map
         /// - `NullPointerException` - if the key is null and this map does not allow null keys
+        #[jni(requires = has_map_defaults())]
         fn get_or_default(key: JObject, default_value: JObject) -> JObject,
         // Associates the specified value with the specified key in this map
         priv fn _put(key: JObject, value: JObject) -> JObject,
@@ -40,27 +63,38 @@ crate::bind_java_type! {
         fn put_all(other_map: JMap),
         /// If the specified key is not already associated with a value, associate it with the given value.
         ///
+        /// Requires Android API 24 or later. Earlier Android versions return
+        /// [Error::UnsupportedVersion].
+        ///
         /// # Throws
         ///
         /// - `UnsupportedOperationException` - if the `putIfAbsent` operation is not supported by this map
         /// - `ClassCastException` - if the key or value are of an inappropriate type for this map
         /// - `NullPointerException` - if the key or value is null and this map does not allow null keys or values
         /// - `IllegalArgumentException` - if some property of the key or value prevents it from being stored by this map
+        #[jni(requires = has_map_defaults())]
         fn put_if_absent(key: JObject, value: JObject) -> JObject,
         /// Remove a mapping for a key from the map
         priv fn _remove(key: JObject) -> JObject,
         /// Removes the entry for the specified key only if it is currently mapped to the specified value
+        ///
+        /// Requires Android API 24 or later. Earlier Android versions return
+        /// [Error::UnsupportedVersion].
         ///
         /// # Throws
         ///
         /// - `UnsupportedOperationException` - if the remove operation is not supported by this map
         /// - `ClassCastException` - if the key is of an inappropriate type for this map
         /// - `NullPointerException` - if the key is null and this map does not allow null keys
+        #[jni(requires = has_map_defaults())]
         priv fn remove_value {
             name = "remove",
             sig = (key: JObject, value: JObject) -> bool,
         },
         /// Replaces the entry for the specified key only if it is currently mapped to some value
+        ///
+        /// Requires Android API 24 or later. Earlier Android versions return
+        /// [Error::UnsupportedVersion].
         ///
         /// # Throws
         ///
@@ -68,8 +102,12 @@ crate::bind_java_type! {
         /// - `ClassCastException` - if the key or value are of an inappropriate type for this map
         /// - `NullPointerException` - if the key or value is null and this map does not allow null keys or values
         /// - `IllegalArgumentException` - if some property of the value prevents it from being stored by this map
+        #[jni(requires = has_map_defaults())]
         fn replace(key: JObject, value: JObject) -> JObject,
         /// Replaces the entry for the specified key only if currently mapped to a given value
+        ///
+        /// Requires Android API 24 or later. Earlier Android versions return
+        /// [Error::UnsupportedVersion].
         ///
         /// # Throws
         ///
@@ -77,6 +115,7 @@ crate::bind_java_type! {
         /// - `ClassCastException` - if the key or value are of an inappropriate type for this map
         /// - `NullPointerException` - if the key, new_value or old_value is null and this map does not allow null keys or values
         /// - `IllegalArgumentException` - if some property of the value prevents it from being stored by this map
+        #[jni(requires = has_map_defaults())]
         fn replace_value {
             name = "replace",
             sig = (key: JObject, old_value: JObject, new_value: JObject) -> bool,

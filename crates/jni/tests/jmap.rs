@@ -57,3 +57,19 @@ pub fn jmap_push_and_iterate() {
     })
     .unwrap();
 }
+
+#[test]
+fn map_defaults_on_java_8_or_newer() {
+    attach_current_thread(|env| {
+        let obj = env.new_object(jni_str!("java/util/HashMap"), jni_sig!("()V"), &[])?;
+        let map = JMap::cast_local(env, obj)?;
+        let key = env.new_string("key")?;
+        let fallback = env.new_string("fallback")?;
+        let value = map.get_or_default(env, &key, &fallback)?;
+        assert!(env.is_same_object(value, &fallback)?);
+        map.put(env, &key, &JObject::null())?;
+        assert!(map.get_or_default(env, &key, &fallback)?.is_null());
+        Ok(())
+    })
+    .unwrap();
+}
