@@ -592,3 +592,53 @@ fn test_requires_attribute_methods() {
     .expect("Requires attribute methods test failed");
 }
 }
+
+bind_java_type! {
+    #[jni(requires = "true")]
+    #[jni(requires = "false")]
+    AbsentClass => "com.example.DoesNotExist",
+    methods { static fn never_called() },
+}
+
+bind_java_type! {
+    #[jni(requires = "true")]
+    rust_type = AvailableClass,
+    java_type = "java.lang.Integer",
+    constructors { fn new(method_id: jint) },
+    methods {
+        static fn signum(method_id: jint) -> jint,
+        #[jni(requires = "false")]
+        static fn absent_method() -> jint,
+    },
+    fields {
+        #[jni(requires = "false")]
+        static absent_field: jint,
+    }
+}
+
+#[test]
+fn class_requirements_precede_lookup() {
+    util::attach_current_thread(|env| {
+        assert!(!AbsentClassAPI::is_available());
+        assert!(matches!(
+            AbsentClassAPI::get(env, &Default::default()),
+            Err(jni::errors::Error::UnsupportedVersion)
+        ));
+        assert!(matches!(
+            AbsentClass::never_called(env),
+            Err(jni::errors::Error::UnsupportedVersion)
+        ));
+        assert!(!env.exception_check());
+
+        assert!(AvailableClassAPI::is_available());
+        let _ = AvailableClass::new(env, 2)?;
+        assert_eq!(AvailableClass::signum(env, -3)?, -1);
+        assert!(matches!(
+            AvailableClass::absent_method(env),
+            Err(jni::errors::Error::UnsupportedVersion)
+        ));
+        assert!(!env.exception_check());
+        Ok(())
+    })
+    .unwrap();
+}

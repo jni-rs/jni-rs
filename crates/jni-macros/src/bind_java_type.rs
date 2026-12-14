@@ -68,7 +68,7 @@ enum RequiresExpression {
         args: Vec<syn::LitInt>,
     },
     /// An arbitrary expression: "some_expr()"
-    Literal(syn::LitStr),
+    Literal(syn::Expr),
 }
 
 /// Represents a visibility modifier
@@ -311,7 +311,7 @@ fn parse_and_filter_jni_attrs(
                 // Check if it's a string literal (quoted expression)
                 let expr = if meta.input.peek(LitStr) {
                     let lit = meta.input.parse::<LitStr>()?;
-                    RequiresExpression::Literal(lit)
+                    RequiresExpression::Literal(lit.parse()?)
                 } else {
                     // Otherwise, parse as a function call: path::to::func(arg1, arg2, ...)
                     let function = meta.input.parse::<syn::Path>()?;
@@ -914,9 +914,12 @@ fn parse_field(input: ParseStream, type_mappings: &TypeMappings) -> Result<Field
 
         while !body_content.is_empty() {
             let prop_attrs = body_content.call(syn::Attribute::parse_outer)?;
-            // Filter out #[jni(...)] attributes from property attributes
-            // (requires expressions are not supported on getter/setter properties)
-            let (_, prop_attrs) = parse_and_filter_jni_attrs(&prop_attrs)?;
+            if let Some(attr) = prop_attrs.iter().find(|a| a.path().is_ident("jni")) {
+                return Err(syn::Error::new_spanned(
+                    attr,
+                    "place #[jni(requires = ...)] on the field, not on a field property",
+                ));
+            }
 
             // Try to parse visibility first (handles pub, pub(...), and priv)
             let vis = parse_visibility(&body_content)?;
@@ -1050,6 +1053,7 @@ struct BindClassInput {
     type_name: Ident,
     type_visibility: Option<VisibilitySpec>,
     type_attrs: Vec<syn::Attribute>,
+    requires: Vec<RequiresExpression>,
     java_class: JavaClassName,
     api_name: Option<Ident>,
     priv_type: Option<Ident>,
@@ -1398,6 +1402,13 @@ impl Parse for BindClassInput {
                 java_class_opt = Some(java_type);
             }
 
+            if let Some(attr) = prop_attrs.iter().find(|a| a.path().is_ident("jni")) {
+                return Err(syn::Error::new_spanned(
+                    attr,
+                    "place class requirements on the Rust type declaration",
+                ));
+            }
+
             // As soon as we know the type name and java class, we can can register
             // a Self type mapping
             if let (Some(type_name), Some(java_class)) = (&type_name_opt, &java_class_opt) {
@@ -1447,7 +1458,9 @@ impl Parse for BindClassInput {
             )
         })?;
 
+        let (requires, type_attrs) = parse_and_filter_jni_attrs(&type_attrs)?;
         Ok(BindClassInput {
+            requires,
             type_name,
             type_visibility,
             type_attrs,
@@ -1564,6 +1577,7 @@ pub fn bind_java_type_impl(input: TokenStream) -> Result<TokenStream> {
         &api_name,
         type_name,
         &java_class_dotted,
+        &input.requires,
         input.load_class_closure.as_ref(),
         input.init_priv_closure.as_ref(),
         input.priv_type.as_ref(),
@@ -1728,6 +1742,7 @@ fn generate_api_get_method(
     api_name: &Ident,
     type_name: &Ident,
     java_class: &str,
+    requires: &[RequiresExpression],
     load_class_closure: Option<&TokenStream>,
     init_priv_closure: Option<&TokenStream>,
     priv_type: Option<&Ident>,
@@ -1801,6 +1816,21 @@ fn generate_api_get_method(
         quote! {}
     };
 
+    let class_requirement = requires_to_token_stream(requires).map(|expr| {
+        quote! {
+            /// Whether the declared runtime requirements for this class are met.
+            /// This does not look up the class or check individual members.
+            pub fn is_available() -> bool { #expr }
+        }
+    });
+    let check_class = class_requirement.as_ref().map(|_| {
+        quote! {
+            if !Self::is_available() {
+                return Err(#jni::errors::Error::UnsupportedVersion);
+            }
+        }
+    });
+
     // Generate the class loading code
     let load_class_code = if let Some(closure) = load_class_closure {
         quote! {
@@ -1869,6 +1899,8 @@ fn generate_api_get_method(
         #init_priv_wrapper
 
         impl #api_name {
+            #class_requirement
+
             pub fn get(
                 env: &#jni::Env,
                 loader: &#jni::refs::LoaderContext,
@@ -1879,6 +1911,8 @@ fn generate_api_get_method(
                 if let Some(api) = API.get() {
                     return Ok(api);
                 }
+
+                #check_class
 
                 // Slow path: Lookup class
 
@@ -2294,12 +2328,7 @@ fn requires_to_token_stream(requires: &[RequiresExpression]) -> Option<TokenStre
                     quote! { #function(#(#args),*) }
                 }
             }
-            RequiresExpression::Literal(lit) => {
-                let expr_str = lit.value();
-                let expr: syn::Expr =
-                    syn::parse_str(&expr_str).expect("Failed to parse requires expression");
-                quote! { #expr }
-            }
+            RequiresExpression::Literal(expr) => quote! { #expr },
         })
         .map(|tokens| quote! { (#tokens) })
         .collect();
@@ -2523,14 +2552,15 @@ fn generate_constructors(
         // Apply attributes to the constructor
         let attrs = &constructor.attrs;
 
-        // Get the method ID (with optional check)
+        // A Java parameter may itself be called method_id.
+        let method_id = Ident::new("method_id", Span::mixed_site());
         let get_method_id = if is_optional {
             quote! {
-                let method_id = api.#method_id_field.ok_or_else(|| #jni::errors::Error::UnsupportedVersion)?;
+                let #method_id = api.#method_id_field.ok_or_else(|| #jni::errors::Error::UnsupportedVersion)?;
             }
         } else {
             quote! {
-                let method_id = api.#method_id_field;
+                let #method_id = api.#method_id_field;
             }
         };
 
@@ -2565,7 +2595,7 @@ fn generate_constructors(
                     let ret_obj: #jni::sys::jobject = ((*interface).v1_1.NewObjectA)(
                         env_ptr,
                         class.as_raw(),
-                        method_id.into_raw(),
+                        #method_id.into_raw(),
                         jni_args.as_ptr()
                     );
 
@@ -2964,15 +2994,16 @@ fn generate_methods(
             quote! { self }
         };
 
-        // Get the method ID (with optional check)
+        // A Java parameter may itself be called method_id.
+        let method_id = Ident::new("method_id", Span::mixed_site());
         let get_method_id = if is_optional {
             quote! {
-                let method_id = api.#method_id_field.ok_or_else(|| #jni::errors::Error::UnsupportedVersion)?;
+                let #method_id = api.#method_id_field.ok_or_else(|| #jni::errors::Error::UnsupportedVersion)?;
             }
         } else {
-            quote! { let method_id = api.#method_id_field; }
+            quote! { let #method_id = api.#method_id_field; }
         };
-        let method_id_expr = quote! { method_id.into_raw() };
+        let method_id_expr = quote! { #method_id.into_raw() };
 
         // Generate the method body with JNI call
         let jni_call = generate_jni_call_for_return_type(
