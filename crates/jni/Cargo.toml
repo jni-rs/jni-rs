@@ -66,9 +66,6 @@ windows-link = "0.2"
 libloading = { workspace = true, optional = true }
 java-locator = { workspace = true, optional = true }
 
-[build-dependencies]
-walkdir = "2"
-
 [dev-dependencies]
 rusty-fork.workspace = true
 trybuild.workspace = true
