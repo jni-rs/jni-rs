@@ -5,7 +5,6 @@ readme = "../../README.md"
 keywords = ["ffi", "jni", "java"]
 categories = ["api-bindings"]
 name = "jni"
-repository = "https://github.com/jni-rs/jni-rs"
 # ¡When bumping version please also update it in examples and documentation!
 version = "0.22.4"
 exclude = ["/benches", "/examples", "/mylib-example", "/tests"]
@@ -13,6 +12,7 @@ exclude = ["/benches", "/examples", "/mylib-example", "/tests"]
 authors.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 rust-version.workspace = true
 
 [[bench]]
