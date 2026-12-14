@@ -209,9 +209,30 @@ methods {
 # Runtime Requirements and Version Checks
 
 The `#[jni(requires = ...)]` attribute allows you to specify a Rust expression
-can be evaluated at runtime to determine if a method/field/native method is available.
+that can be evaluated at runtime to determine if a method/field/native method is available.
 
 This is useful for conditional bindings based on runtime version checks (e.g., Android API level).
+
+Place the attribute on the type declaration (or on `rust_type = ...`) to
+guard the entire class. If the requirements fail, `API::get` and calls
+through the binding return `Error::UnsupportedVersion` before loading the
+class, registering natives or resolving any IDs. For guarded classes the
+generated API also provides `is_available()` for bulk initialization. It
+only evaluates the declared requirements and does no class lookup itself.
+
+```rust
+# use jni::bind_java_type;
+# fn api_at_least(_: u32) -> bool { false }
+bind_java_type! {
+    #[jni(requires = api_at_least(33))]
+    PhotoPicker => "com.example.PhotoPicker",
+}
+assert!(!PhotoPickerAPI::is_available());
+```
+
+Use stable predicates for the life of the VM. Successful initialization
+caches the API. Put a field requirement on the field declaration because
+its getter and setter share one ID.
 
 When a method/field/native method has a `#[jni(requires = ...)]` attribute, the generated API will:
 - Only look up the method/field ID or register the native method if the requirement is met

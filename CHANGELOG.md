@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `bind_java_type` now supports `#[jni(requires = ...)]` attributes on optional methods and fields, to conditionally enable them based on runtime checks like version checks ([#800](https://github.com/jni-rs/jni-rs/pull/800))
+- `bind_java_type` now supports `#[jni(requires = ...)]` attributes on optional classes, methods and fields, to conditionally enable them based on runtime checks like version checks ([#805](https://github.com/jni-rs/jni-rs/pull/805))
 - `JNIVersion::V24` constant for JNI version 24.0 ([#819](https://github.com/jni-rs/jni-rs/pull/819))
 - The basic accessors on `MethodSignature` and `FieldSignature` are now `const`.
 - `JNIStr::to_bytes` is now `const`.

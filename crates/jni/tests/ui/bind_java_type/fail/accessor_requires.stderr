@@ -1,0 +1,5 @@
+error: place #[jni(requires = ...)] on the field, not on a field property
+ --> tests/ui/bind_java_type/fail/accessor_requires.rs:6:13
+  |
+6 |             #[jni(requires = "false")]
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^
