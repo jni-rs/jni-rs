@@ -11,10 +11,8 @@ license = "MIT OR Apache-2.0"
 authors = ["jni team"]
 repository = "https://github.com/jni-rs/jni-rs"
 
-
 [workspace.dependencies]
 jni-macros = { path = "./crates/jni-macros", version = "=0.22.4" }
-jni = { path = "./crates/jni", version = "0.22.4" }
 
 jni-sys = "0.4.1"
 simd_cesu8 = "1.1.1"
@@ -26,4 +24,3 @@ thiserror = "2"
 
 trybuild = "1"
 rusty-fork = "0.3.0"
-cafebabe = "0.9"
