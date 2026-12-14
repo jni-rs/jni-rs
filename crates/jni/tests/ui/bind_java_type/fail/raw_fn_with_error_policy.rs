@@ -6,7 +6,7 @@ use jni::sys::{JNI_TRUE, jboolean, jint};
 
 extern "system" fn raw_method<'local>(
     _env: EnvUnowned<'local>,
-    _this: TestClass<'local>,
+    _this: jni::objects::JObject<'local>,
     _value: jint,
 ) -> jboolean {
     JNI_TRUE

@@ -4,7 +4,7 @@ use jni::EnvUnowned;
 use jni::bind_java_type;
 use jni::sys::jint;
 
-extern "system" fn raw_method<'local>(_env: EnvUnowned<'local>, _this: TestClass<'local>) -> jint {
+extern "system" fn raw_method<'local>(_env: EnvUnowned<'local>, _this: jni::objects::JObject<'local>) -> jint {
     42
 }
 
