@@ -106,20 +106,11 @@ unsafe impl Reference for NonTransparentMyType<'_> {
     }
 }
 
+// The target of an is_instance_of conversion must be FFI-safe.
 jni::bind_java_type! {
-    rust_type = JTest,
-    java_type = "com.example.Test",
-
-    type_map = {
-        NonTransparentMyType => "com.example.MyType",
-        //MyType => "com.example.MyType",
-    },
-
-    is_instance_of = {
-        // This should cause a compile-time error because NonTransparentMyType is not FFI
-        non_transparent = NonTransparentMyType,
-        //transparent = MyType,
-    },
+    JTest => "com.example.Test",
+    type_map = { NonTransparentMyType => "com.example.MyType" },
+    is_instance_of = { non_transparent = NonTransparentMyType },
 }
 
 fn main() {}
