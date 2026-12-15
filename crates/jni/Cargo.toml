@@ -6,7 +6,7 @@ keywords = ["ffi", "jni", "java"]
 categories = ["api-bindings"]
 name = "jni"
 # ¡When bumping version please also update it in examples and documentation!
-version = "0.22.4"
+version = "0.22.5"
 exclude = ["/benches", "/examples", "/mylib-example", "/tests"]
 
 authors.workspace = true
