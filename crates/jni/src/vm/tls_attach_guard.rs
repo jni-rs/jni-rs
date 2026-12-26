@@ -6,10 +6,9 @@
 
 use std::{
     cell::RefCell,
+    io::Write,
     thread::{Thread, current},
 };
-
-use log::error;
 
 use crate::{
     JavaVM,
@@ -47,15 +46,18 @@ impl TLSAttachGuard {
     /// # Safety
     /// Since this is used in the implementation of `Drop` you must make sure
     /// to not let `Drop` run if this is called explicitly.
-    unsafe fn detach_impl(&self) -> Result<()> {
-        unsafe { sys_detach_current_thread(None, &self.thread) }
+    unsafe fn detach_impl(&self, allow_logging: bool) -> Result<()> {
+        unsafe { sys_detach_current_thread(None, &self.thread, allow_logging) }
     }
 }
 
 impl Drop for TLSAttachGuard {
     fn drop(&mut self) {
-        if let Err(e) = unsafe { self.detach_impl() } {
-            error!(
+        // Avoid the `log` macros here because the logger may depend on thread-local storage that has
+        // already been destroyed.
+        if let Err(e) = unsafe { self.detach_impl(false) } {
+            let _ = writeln!(
+                std::io::stderr(),
                 "Error detaching current thread: {:#?}\nThread {} id={:?}",
                 e,
                 self.thread.name().unwrap_or_default(),
@@ -117,7 +119,7 @@ pub(super) fn tls_detach_current_thread() -> Result<()> {
         if let Some(guard) = f.borrow_mut().take() {
             // Safety: we use `std::mem::forget` to ensure we don't also
             // run the `Drop` implementation
-            let res = unsafe { guard.detach_impl() };
+            let res = unsafe { guard.detach_impl(true) };
             std::mem::forget(guard);
             res
         } else {
