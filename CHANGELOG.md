@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Automatically detaching a thread when it exits no longer logs via `log`, which could abort the process if the logger's thread-local storage had already been destroyed ([#835](https://github.com/jni-rs/jni-rs/issues/835))
 
 ## [0.22.5] — 2026-12-15
 

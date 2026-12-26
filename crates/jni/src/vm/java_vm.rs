@@ -1342,9 +1342,13 @@ fn windows_is_shutdown_in_progress() -> bool {
 /// was already detached by other means (e.g., manual `DetachCurrentThread` call via raw JNI API,
 /// or by another fiber on Windows). This maintains correct logical accounting - we track how many
 /// times *we* attached, not the actual JVM attachment state.
+///
+/// `allow_logging` must be `false` when called from a TLS destructor or FLS callback, since a logger
+/// may panic if it accesses thread-local storage that has already been destroyed.
 pub(super) unsafe fn sys_detach_current_thread(
     cross_check_env: Option<*mut jni_sys::JNIEnv>,
     thread: &Thread,
+    allow_logging: bool,
 ) -> Result<()> {
     assert_eq!(JavaVM::thread_attach_guard_level(), 0);
 
@@ -1414,12 +1418,14 @@ pub(super) unsafe fn sys_detach_current_thread(
             unsafe {
                 java_vm_call_unchecked!(vm, v1_1, DetachCurrentThread);
             }
-            debug!(
-                "Detached thread {} ({:?})",
-                thread.name().unwrap_or_default(),
-                thread.id()
-            );
-        } else {
+            if allow_logging {
+                debug!(
+                    "Detached thread {} ({:?})",
+                    thread.name().unwrap_or_default(),
+                    thread.id()
+                );
+            }
+        } else if allow_logging {
             // Thread already detached (e.g., by another fiber on Windows, or manual DetachCurrentThread)
             debug!(
                 "Thread {} ({:?}) already detached (skipping DetachCurrentThread)",
@@ -1435,10 +1441,12 @@ pub(super) unsafe fn sys_detach_current_thread(
     // - On other platforms with TLS: each thread attachment increments this counter
     ATTACHED_THREADS.fetch_sub(1, Ordering::SeqCst);
 
-    debug!(
-        "{} attachments remain (logical count)",
-        ATTACHED_THREADS.load(Ordering::SeqCst)
-    );
+    if allow_logging {
+        debug!(
+            "{} attachments remain (logical count)",
+            ATTACHED_THREADS.load(Ordering::SeqCst)
+        );
+    }
 
     Ok(())
 }
@@ -1707,7 +1715,7 @@ impl<'local> AttachGuard<'local> {
                 new_level, 0,
                 "Spurious AttachGuard that owns its attachment but is nested under another guard"
             );
-            unsafe { sys_detach_current_thread(Some(self.env.raw), &std::thread::current()) }
+            unsafe { sys_detach_current_thread(Some(self.env.raw), &std::thread::current(), true) }
         } else {
             Ok(())
         };

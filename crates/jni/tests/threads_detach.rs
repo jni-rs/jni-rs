@@ -2,7 +2,7 @@
 
 mod util;
 use jni::{JavaVM, errors::Error};
-use std::thread::spawn;
+use std::{cell::RefCell, thread::spawn};
 use util::{
     attach_current_thread, attach_current_thread_for_scope, call_java_abs, detach_current_thread,
     jvm,
@@ -28,6 +28,39 @@ fn thread_detaches_for_tls_attachment_when_finished() {
     thread.join().unwrap();
     assert_eq!(jvm().threads_attached(), 0);
     assert!(!util::is_thread_attached());
+}
+}
+
+struct ThreadLocalLogger;
+
+impl log::Log for ThreadLocalLogger {
+    fn enabled(&self, _metadata: &log::Metadata) -> bool {
+        true
+    }
+
+    fn log(&self, record: &log::Record) {
+        thread_local! {
+            static BUFFER: RefCell<String> = const { RefCell::new(String::new()) };
+        }
+        BUFFER.with(|buffer| *buffer.borrow_mut() = record.args().to_string());
+    }
+
+    fn flush(&self) {}
+}
+
+rusty_fork_test! {
+#[test]
+fn thread_detaches_when_finished_with_thread_local_logger() {
+    log::set_logger(&ThreadLocalLogger).unwrap();
+    log::set_max_level(log::LevelFilter::Trace);
+
+    let thread = spawn(|| {
+        attach_current_thread(|_env| Ok(())).unwrap();
+        assert_eq!(jvm().threads_attached(), 1);
+    });
+
+    thread.join().unwrap();
+    assert_eq!(jvm().threads_attached(), 0);
 }
 }
 

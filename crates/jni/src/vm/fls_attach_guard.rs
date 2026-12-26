@@ -48,12 +48,13 @@
 //! always check the real JNI attachment state if there are no active guards.
 
 use std::{
+    io::Write,
     ptr,
     sync::OnceLock,
     thread::{Thread, current},
 };
 
-use log::{debug, error};
+use log::debug;
 
 use crate::{
     AttachGuard, JavaVM,
@@ -122,8 +123,12 @@ unsafe extern "system" fn fls_callback(data: *const core::ffi::c_void) {
     // Always safe to detach when guard_level == 0
     // Note: We pass None for cross_check_env because with multiple fibers, subsequent
     // detach attempts will have stale env pointers. DetachCurrentThread is idempotent.
-    if let Err(e) = unsafe { sys_detach_current_thread(None, &attach_data.thread) } {
-        error!(
+    //
+    // Avoid the `log` macros here because the logger may depend on thread-local storage that has
+    // already been destroyed.
+    if let Err(e) = unsafe { sys_detach_current_thread(None, &attach_data.thread, false) } {
+        let _ = writeln!(
+            std::io::stderr(),
             "Error detaching thread in FLS callback: {:#?}\nThread {} id={:?}",
             e,
             attach_data.thread.name().unwrap_or_default(),
@@ -282,6 +287,6 @@ pub(super) fn fls_detach_current_thread() -> Result<()> {
 
     // Note: We pass None for cross_check_env because we don't store env pointers in FLS
     // (they can become stale with multiple fibers). DetachCurrentThread is idempotent.
-    unsafe { sys_detach_current_thread(None, &attach_data.thread)? };
+    unsafe { sys_detach_current_thread(None, &attach_data.thread, true)? };
     Ok(())
 }
