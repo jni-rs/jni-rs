@@ -7,7 +7,7 @@ categories = ["api-bindings", "development-tools::procedural-macro-helpers"]
 license = "MIT OR Apache-2.0"
 repository.workspace = true
 edition = "2024"
-include = ["build.rs", "src/**", "examples/**"]
+include = ["build.rs", "src/**", "examples/**", "LICENSE-APACHE", "LICENSE-MIT"]
 
 [lib]
 proc-macro = true
