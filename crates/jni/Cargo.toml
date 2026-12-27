@@ -63,7 +63,7 @@ cfg-if = "1.0.0"
 android_system_properties = "0.1.5"
 
 [target.'cfg(windows)'.dependencies]
-windows-link = "0.100"
+windows-link = "0.101"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 libloading = { workspace = true, optional = true }
