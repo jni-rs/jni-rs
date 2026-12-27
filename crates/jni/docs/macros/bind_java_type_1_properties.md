@@ -125,10 +125,14 @@ bind_java_type! {
 
 **Syntax:**
 
-- `stem: Type` - Generates `as_stem() -> Type<'local>` method and `From<MyType> for Type` implementations
+- `stem: Type` - Generates `as_stem() -> Cast<'local, '_, Type<'local>>` method and `From<MyType> for Type` implementations
 - `Type` - Generates only `From<MyType> for Type` implementations
 
-The generated `as_*()` methods perform a runtime `IsInstanceOf` check.
+When initializing the binding's API, the generated code uses JNI's
+`IsAssignableFrom` to check that the bound class is assignable to each
+declared type. For example, every `MyType` must be a `BaseClass`.
+Calling `as_base()` then returns a borrowed cast without performing an
+`IsInstanceOf` check on the individual object.
 
 # Field Blocks Reference (`fields`)
 
