@@ -328,9 +328,7 @@ impl<'obj_ref> JValue<'obj_ref> {
                 l: ::std::ptr::null_mut(),
             },
         };
-        trace!("converted {:?} to jvalue {:?}", self, unsafe {
-            ::std::mem::transmute::<jvalue, u64>(val)
-        });
+        trace!("converted {:?} to jvalue", self);
         val
     }
 
