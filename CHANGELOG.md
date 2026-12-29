@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Avoid reading uninitialized union bytes when tracing `JValue::as_jni`. ([#866](https://github.com/jni-rs/jni-rs/issues/866))
 
 ## [0.22.5] — 2026-12-15
 
